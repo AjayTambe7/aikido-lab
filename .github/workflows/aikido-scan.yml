@@ -1,0 +1,41 @@
+name: Aikido Docker build and scan
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t aikido-lab .
+
+      - name: Run Aikido baseline scan (push to main)
+        if: github.event_name == 'push'
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aikidosecurity/local-scanner \
+            image-scan aikido-lab \
+            --apikey ${{ secrets.AIKIDO_API_KEY }}
+
+      - name: Run Aikido PR gated scan (pull request)
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aikidosecurity/local-scanner \
+            image-scan aikido-lab \
+            --apikey ${{ secrets.AIKIDO_API_KEY }} \
+            --fail-on high \
+            --gating-mode pr \
+            --base-commit-id ${{ github.event.pull_request.base.sha }} \
+            --head-commit-id ${{ github.event.pull_request.head.sha }}
